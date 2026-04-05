@@ -1,25 +1,29 @@
-# MongoDB StatefulSet (3-Member ReplicaSet)
+# MongoDB StatefulSets — One per microservice
+{{- $root := . -}}
+{{- $dbNs := .Values.global.namespaces.db -}}
+{{- range .Values.instances }}
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ .Values.name }}
-  namespace: {{ .Values.global.namespaces.db }}
+  name: {{ .name }}
+  namespace: {{ $dbNs }}
   labels:
-    app: {{ .Values.name }}
+    app: {{ .name }}
     tier: database
     app.kubernetes.io/part-of: medimesh
 spec:
-  serviceName: {{ .Values.name }}
-  replicas: {{ .Values.replicas }}
+  serviceName: {{ .name }}
+  replicas: {{ $root.Values.replicas }}
   podManagementPolicy: OrderedReady
   selector:
     matchLabels:
-      app: {{ .Values.name }}
+      app: {{ .name }}
       tier: database
   template:
     metadata:
       labels:
-        app: {{ .Values.name }}
+        app: {{ .name }}
         tier: database
     spec:
       affinity:
@@ -32,24 +36,26 @@ spec:
                     - key: app
                       operator: In
                       values:
-                        - {{ .Values.name }}
+                        - {{ .name }}
                 topologyKey: kubernetes.io/hostname
-      {{- if .Values.tolerations }}
+      {{- if $root.Values.tolerations }}
       tolerations:
-        {{- toYaml .Values.tolerations | nindent 8 }}
+        {{- toYaml $root.Values.tolerations | nindent 8 }}
       {{- end }}
       containers:
         - name: mongodb
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: "{{ $root.Values.image.repository }}:{{ $root.Values.image.tag }}"
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
           ports:
-            - containerPort: {{ .Values.containerPort }}
+            - containerPort: {{ $root.Values.containerPort }}
               name: mongo
           command:
             - mongod
             - "--replSet"
-            - {{ .Values.replicaSetName | quote }}
+            - {{ .replicaSet | quote }}
             - "--bind_ip_all"
+            - "--wiredTigerCacheSizeGB"
+            - "0.25"
           env:
             - name: POD_NAME
               valueFrom:
@@ -87,18 +93,19 @@ spec:
               mountPath: /data/db
           resources:
             requests:
-              memory: {{ .Values.resources.requests.memory | quote }}
-              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ $root.Values.resources.requests.memory | quote }}
+              cpu: {{ $root.Values.resources.requests.cpu | quote }}
             limits:
-              memory: {{ .Values.resources.limits.memory | quote }}
-              cpu: {{ .Values.resources.limits.cpu | quote }}
+              memory: {{ $root.Values.resources.limits.memory | quote }}
+              cpu: {{ $root.Values.resources.limits.cpu | quote }}
   volumeClaimTemplates:
     - metadata:
         name: mongodb-data
       spec:
         accessModes:
           - ReadWriteOnce
-        storageClassName: {{ .Values.global.storage.nfs.storageClass }}
+        storageClassName: {{ $root.Values.global.storage.nfs.storageClass }}
         resources:
           requests:
-            storage: {{ .Values.storage.size }}
+            storage: {{ $root.Values.storage.size }}
+{{- end }}

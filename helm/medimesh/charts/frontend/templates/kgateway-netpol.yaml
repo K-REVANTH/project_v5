@@ -1,0 +1,21 @@
+{{- if .Values.gateway.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kgateway-proxy
+  namespace: {{ .Values.global.namespaces.frontend }}
+  labels:
+    app: medimesh-gateway
+    tier: frontend
+spec:
+  podSelector:
+    matchLabels:
+      kgateway: kube-gateway
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - {}
+  egress:
+    - {}
+{{- end }}

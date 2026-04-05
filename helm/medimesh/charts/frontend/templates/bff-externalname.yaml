@@ -1,0 +1,13 @@
+# ExternalName Service — Allows frontend nginx to resolve medimesh-bff-svc
+# even though the BFF service is in the backend namespace
+apiVersion: v1
+kind: Service
+metadata:
+  name: medimesh-bff-svc
+  namespace: {{ .Values.global.namespaces.frontend }}
+  labels:
+    app: medimesh-bff-proxy
+    tier: frontend
+spec:
+  type: ExternalName
+  externalName: medimesh-bff-svc.{{ .Values.global.namespaces.backend }}.svc.cluster.local

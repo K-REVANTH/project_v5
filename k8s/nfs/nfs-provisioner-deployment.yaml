@@ -5,7 +5,7 @@
 # watches for PVCs with storageClassName: nfs-dynamic and
 # auto-creates PVs backed by NFS subdirectories.
 #
-# ⚠️  IMPORTANT: Replace <NFS_SERVER_PRIVATE_IP> with the
+# ⚠️  IMPORTANT: Replace 172.31.26.181 with the
 #    actual private IP of your HAProxy/NFS EC2 instance.
 #
 #    Find it with (on the NFS server):
@@ -45,7 +45,7 @@ spec:
             # ⚠️  REPLACE with your NFS server's PRIVATE IP
             # ──────────────────────────────────────────────
             - name: NFS_SERVER
-              value: "<NFS_SERVER_PRIVATE_IP>"
+              value: "172.31.26.181"
             - name: NFS_PATH
               value: "/srv/nfs/medimesh"
           volumeMounts:
@@ -64,5 +64,5 @@ spec:
             # ──────────────────────────────────────────────
             # ⚠️  REPLACE with your NFS server's PRIVATE IP
             # ──────────────────────────────────────────────
-            server: "<NFS_SERVER_PRIVATE_IP>"
+            server: "172.31.26.181"
             path: "/srv/nfs/medimesh"

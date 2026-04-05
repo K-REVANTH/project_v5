@@ -1,18 +1,24 @@
-# MongoDB Headless Service
+# MongoDB Headless Services — One per microservice
+{{- $root := . -}}
+{{- $dbNs := .Values.global.namespaces.db -}}
+{{- range .Values.instances }}
+---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ .Values.service.name }}
-  namespace: {{ .Values.global.namespaces.db }}
+  name: {{ .name }}
+  namespace: {{ $dbNs }}
   labels:
-    app: {{ .Values.name }}
+    app: {{ .name }}
     tier: database
 spec:
   clusterIP: None
   selector:
-    app: {{ .Values.name }}
+    app: {{ .name }}
     tier: database
   ports:
-    - port: {{ .Values.service.port }}
-      targetPort: {{ .Values.service.targetPort }}
+    - port: {{ $root.Values.containerPort }}
+      targetPort: {{ $root.Values.containerPort }}
       name: mongo
+{{- end }}
+

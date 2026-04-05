@@ -1,51 +1,51 @@
-# MongoDB ReplicaSet Initialization Job
+# MongoDB ReplicaSet Init Jobs — One per microservice
+{{- $root := . -}}
+{{- $dbNs := .Values.global.namespaces.db -}}
+{{- range .Values.instances }}
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ .Values.rsInitJob.name }}
-  namespace: {{ .Values.global.namespaces.db }}
+  name: rs-init-{{ .serviceName }}
+  namespace: {{ $dbNs }}
   labels:
-    app: {{ .Values.name }}
+    app: {{ .name }}
     tier: database
     component: rs-init
 spec:
-  backoffLimit: {{ .Values.rsInitJob.backoffLimit }}
-  activeDeadlineSeconds: {{ .Values.rsInitJob.activeDeadlineSeconds }}
+  backoffLimit: {{ $root.Values.rsInitJob.backoffLimit }}
+  activeDeadlineSeconds: {{ $root.Values.rsInitJob.activeDeadlineSeconds }}
   template:
     metadata:
       labels:
-        app: {{ .Values.name }}
+        app: {{ .name }}
         tier: database
         component: rs-init
     spec:
       restartPolicy: OnFailure
       containers:
         - name: mongo-rs-init
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: "{{ $root.Values.image.repository }}:{{ $root.Values.image.tag }}"
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
           command:
             - bash
             - -c
             - |
               set -e
-              echo "═══════════════════════════════════════════════"
-              echo "  MediMesh — MongoDB ReplicaSet Initialization"
-              echo "═══════════════════════════════════════════════"
-
-              {{- $dbNs := .Values.global.namespaces.db }}
-              {{- $mongo := .Values }}
+              echo "======================================="
+              echo "  RS Init: {{ .name }} ({{ .replicaSet }})"
+              echo "======================================="
 
               MEMBERS=(
-              {{- range $i := until (int $mongo.replicas) }}
-                "{{ $mongo.name }}-{{ $i }}.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local"
-              {{- end }}
+                "{{ .name }}-0.{{ .name }}.{{ $dbNs }}.svc.cluster.local"
+                "{{ .name }}-1.{{ .name }}.{{ $dbNs }}.svc.cluster.local"
               )
 
               echo "Waiting for all MongoDB pods..."
               for host in "${MEMBERS[@]}"; do
                 echo -n "  Checking $host..."
                 RETRY=0
-                until mongosh --host "$host" --port {{ $mongo.containerPort }} --quiet --eval "db.adminCommand('ping')" &>/dev/null; do
+                until mongosh --host "$host" --port {{ $root.Values.containerPort }} --quiet --eval "db.adminCommand('ping')" &>/dev/null; do
                   RETRY=$((RETRY + 1))
                   if [ $RETRY -ge 60 ]; then echo " FAILED!"; exit 1; fi
                   echo -n "."
@@ -55,55 +55,46 @@ spec:
               done
 
               echo "Checking if ReplicaSet already initialized..."
-              ALREADY=$(mongosh --host "{{ $mongo.name }}-0.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $mongo.containerPort }} --quiet --eval "
+              ALREADY=$(mongosh --host "{{ .name }}-0.{{ .name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $root.Values.containerPort }} --quiet --eval "
                 try { var s = rs.status(); if (s.ok === 1) { print('YES'); } else { print('NO'); } } catch(e) { print('NO'); }
               " 2>/dev/null || echo "NO")
 
               if echo "$ALREADY" | grep -q "YES"; then
                 echo "  ReplicaSet already initialized!"
-                mongosh --host "{{ $mongo.name }}-0.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $mongo.containerPort }} --quiet --eval "
-                  var s = rs.status(); s.members.forEach(function(m) { print('  ' + m.name + ' → ' + m.stateStr); });
+                mongosh --host "{{ .name }}-0.{{ .name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $root.Values.containerPort }} --quiet --eval "
+                  var s = rs.status(); s.members.forEach(function(m) { print('  ' + m.name + ' -> ' + m.stateStr); });
                 "
                 exit 0
               fi
 
-              echo "Initializing ReplicaSet {{ $mongo.replicaSetName }}..."
-              mongosh --host "{{ $mongo.name }}-0.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $mongo.containerPort }} --eval "
+              echo "Initializing ReplicaSet {{ .replicaSet }}..."
+              mongosh --host "{{ .name }}-0.{{ .name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $root.Values.containerPort }} --eval "
                 rs.initiate({
-                  _id: '{{ $mongo.replicaSetName }}',
+                  _id: '{{ .replicaSet }}',
                   members: [
-                    { _id: 0, host: '{{ $mongo.name }}-0.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local:{{ $mongo.containerPort }}', priority: 2 },
-                    { _id: 1, host: '{{ $mongo.name }}-1.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local:{{ $mongo.containerPort }}', priority: 1 },
-                    { _id: 2, host: '{{ $mongo.name }}-2.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local:{{ $mongo.containerPort }}', priority: 1 }
+                    { _id: 0, host: '{{ .name }}-0.{{ .name }}.{{ $dbNs }}.svc.cluster.local:{{ $root.Values.containerPort }}', priority: 2 },
+                    { _id: 1, host: '{{ .name }}-1.{{ .name }}.{{ $dbNs }}.svc.cluster.local:{{ $root.Values.containerPort }}', priority: 1 }
                   ]
                 });
               "
 
               echo "Waiting for PRIMARY election..."
               RETRY=0
-              until mongosh --host "{{ $mongo.name }}-0.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $mongo.containerPort }} --quiet --eval "
+              until mongosh --host "{{ .name }}-0.{{ .name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $root.Values.containerPort }} --quiet --eval "
                 var s = rs.status(); var p = s.members.filter(function(m) { return m.stateStr === 'PRIMARY'; });
                 if (p.length === 1) { print('PRIMARY_ELECTED'); } else { quit(1); }
               " 2>/dev/null | grep -q "PRIMARY_ELECTED"; do
                 RETRY=$((RETRY + 1))
                 if [ $RETRY -ge 40 ]; then echo "  PRIMARY election timed out!"; exit 1; fi
-                echo "  Waiting... ($RETRY/40)"
+                echo "  Waiting... attempt $RETRY of 40"
                 sleep 3
               done
-              echo "  PRIMARY elected!"
-
-              echo "Final ReplicaSet Status:"
-              mongosh --host "{{ $mongo.name }}-0.{{ $mongo.name }}.{{ $dbNs }}.svc.cluster.local" --port {{ $mongo.containerPort }} --quiet --eval "
-                var s = rs.status(); print('Set: ' + s.set);
-                s.members.forEach(function(m) { print('  [' + m._id + '] ' + m.name + ' → ' + m.stateStr); });
-              "
-              echo "═══════════════════════════════════════════════"
-              echo "  MongoDB ReplicaSet initialized successfully!"
-              echo "═══════════════════════════════════════════════"
+              echo "  ReplicaSet {{ .name }} initialized successfully!"
           resources:
             requests:
-              cpu: {{ .Values.rsInitJob.resources.requests.cpu | quote }}
-              memory: {{ .Values.rsInitJob.resources.requests.memory | quote }}
+              cpu: {{ $root.Values.rsInitJob.resources.requests.cpu | quote }}
+              memory: {{ $root.Values.rsInitJob.resources.requests.memory | quote }}
             limits:
-              cpu: {{ .Values.rsInitJob.resources.limits.cpu | quote }}
-              memory: {{ .Values.rsInitJob.resources.limits.memory | quote }}
+              cpu: {{ $root.Values.rsInitJob.resources.limits.cpu | quote }}
+              memory: {{ $root.Values.rsInitJob.resources.limits.memory | quote }}
+{{- end }}

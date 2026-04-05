@@ -17,16 +17,13 @@ global:
   # NFS storage config
   storage:
     nfs:
-      server: "172.31.90.107"
+      server: "172.31.26.181"
       path: "/srv/nfs/medimesh"
       storageClass: nfs-dynamic-medimesh
 
-  # MongoDB connection (used by all backend services)
+  # MongoDB connection (shared port)
   mongo:
-    host: "medimesh-mongodb"
     port: 27017
-    replicaSet: rs0
-    replicas: 3
 
   # Shared secrets (base64 encoded)
   secrets:
@@ -51,7 +48,7 @@ frontend:
     targetPort: 80
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -60,11 +57,11 @@ frontend:
     image: busybox:1.36
     resources:
       requests:
-        cpu: "25m"
+        cpu: "10m"
         memory: "32Mi"
       limits:
         cpu: "50m"
-        memory: "64Mi"
+        memory: "128Mi"
   readinessProbe:
     path: /
     port: 80
@@ -112,7 +109,7 @@ bff:
     targetPort: 5010
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -143,12 +140,14 @@ auth:
     tag: "v1.1.0"
   containerPort: 5001
   dbName: medimesh-auth-db
+  mongoHost: mongodb-auth
+  mongoReplicaSet: rs0-auth
   service:
     name: medimesh-auth-svc
     port: 5001
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -164,12 +163,14 @@ user:
     tag: "v1.1.0"
   containerPort: 5002
   dbName: medimesh-user-db
+  mongoHost: mongodb-user
+  mongoReplicaSet: rs0-user
   service:
     name: medimesh-user-svc
     port: 5002
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -191,12 +192,14 @@ doctor:
     tag: "v1.1.0"
   containerPort: 5003
   dbName: medimesh-doctor-db
+  mongoHost: mongodb-doctor
+  mongoReplicaSet: rs0-doctor
   service:
     name: medimesh-doctor-svc
     port: 5003
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -212,12 +215,14 @@ appointment:
     tag: "v1.1.0"
   containerPort: 5004
   dbName: medimesh-appointment-db
+  mongoHost: mongodb-appointment
+  mongoReplicaSet: rs0-appointment
   service:
     name: medimesh-appointment-svc
     port: 5004
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -233,12 +238,14 @@ vitals:
     tag: "v1.1.0"
   containerPort: 5005
   dbName: medimesh-vitals-db
+  mongoHost: mongodb-vitals
+  mongoReplicaSet: rs0-vitals
   service:
     name: medimesh-vitals-svc
     port: 5005
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -254,12 +261,14 @@ pharmacy:
     tag: "v1.1.0"
   containerPort: 5006
   dbName: medimesh-pharmacy-db
+  mongoHost: mongodb-pharmacy
+  mongoReplicaSet: rs0-pharmacy
   service:
     name: medimesh-pharmacy-svc
     port: 5006
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -275,12 +284,14 @@ ambulance:
     tag: "v1.1.0"
   containerPort: 5007
   dbName: medimesh-ambulance-db
+  mongoHost: mongodb-ambulance
+  mongoReplicaSet: rs0-ambulance
   service:
     name: medimesh-ambulance-svc
     port: 5007
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -296,12 +307,14 @@ complaint:
     tag: "v1.1.0"
   containerPort: 5008
   dbName: medimesh-complaint-db
+  mongoHost: mongodb-complaint
+  mongoReplicaSet: rs0-complaint
   service:
     name: medimesh-complaint-svc
     port: 5008
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
@@ -317,40 +330,36 @@ forum:
     tag: "v1.1.0"
   containerPort: 5009
   dbName: medimesh-forum-db
+  mongoHost: mongodb-forum
+  mongoReplicaSet: rs0-forum
   service:
     name: medimesh-forum-svc
     port: 5009
   resources:
     requests:
-      cpu: "100m"
+      cpu: "50m"
       memory: "128Mi"
     limits:
       cpu: "500m"
       memory: "512Mi"
   extraEnv: []
 
-# ─── MongoDB ─────────────────────────────────────────────
+# ─── MongoDB (Database-per-Service) ──────────────────────
 mongo:
-  name: medimesh-mongodb
-  replicas: 3
+  replicas: 2
   image:
     repository: mongo
     tag: "7"
     pullPolicy: IfNotPresent
   containerPort: 27017
-  replicaSetName: rs0
-  service:
-    name: medimesh-mongodb
-    port: 27017
-    targetPort: 27017
   storage:
-    size: 5Gi
+    size: 2Gi
   resources:
     requests:
-      cpu: "250m"
-      memory: "256Mi"
+      cpu: "25m"
+      memory: "128Mi"
     limits:
-      cpu: "500m"
+      cpu: "200m"
       memory: "512Mi"
   tolerations:
     - key: node-role.kubernetes.io/control-plane
@@ -360,16 +369,43 @@ mongo:
       operator: Exists
       effect: NoSchedule
   rsInitJob:
-    name: mongodb-rs-init
     backoffLimit: 5
     activeDeadlineSeconds: 300
     resources:
       requests:
-        cpu: "100m"
-        memory: "128Mi"
+        cpu: "25m"
+        memory: "384Mi"
       limits:
-        cpu: "200m"
-        memory: "256Mi"
+        cpu: "100m"
+        memory: "384Mi"
+  instances:
+    - name: mongodb-auth
+      replicaSet: rs0-auth
+      serviceName: auth
+    - name: mongodb-user
+      replicaSet: rs0-user
+      serviceName: user
+    - name: mongodb-doctor
+      replicaSet: rs0-doctor
+      serviceName: doctor
+    - name: mongodb-appointment
+      replicaSet: rs0-appointment
+      serviceName: appointment
+    - name: mongodb-vitals
+      replicaSet: rs0-vitals
+      serviceName: vitals
+    - name: mongodb-pharmacy
+      replicaSet: rs0-pharmacy
+      serviceName: pharmacy
+    - name: mongodb-ambulance
+      replicaSet: rs0-ambulance
+      serviceName: ambulance
+    - name: mongodb-complaint
+      replicaSet: rs0-complaint
+      serviceName: complaint
+    - name: mongodb-forum
+      replicaSet: rs0-forum
+      serviceName: forum
 
 # ─── NFS Provisioner ─────────────────────────────────────
 nfs:
@@ -384,12 +420,12 @@ nfs:
     resources:
       requests:
         cpu: "50m"
-        memory: "64Mi"
+        memory: "128Mi"
       limits:
         cpu: "100m"
         memory: "128Mi"
   storageClass:
-    isDefault: false
+    isDefault: "true"
     onDelete: retain
     reclaimPolicy: Retain
     volumeBindingMode: Immediate
